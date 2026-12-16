@@ -21,9 +21,9 @@ def handler(event, context):
     # (SES_RECIPIENT_EMAIL on the alert-notifier). While SES is in sandbox
     # mode it can only send to verified addresses, so alerts cover a single
     # account: the Cognito user ID (sub) configured here.
-    user_id = os.environ.get("ALERT_user_id")
+    user_id = os.environ.get("ALERT_USER_ID")
     if not user_id:
-        return {"statusCode": 200, "body": json.dumps({"message": "ALERT_user_id not configured; skipping"})}
+        return {"statusCode": 200, "body": json.dumps({"message": "ALERT_USER_ID not configured; skipping"})}
 
     try:
         current_month = datetime.now(timezone.utc).strftime("%Y-%m")
