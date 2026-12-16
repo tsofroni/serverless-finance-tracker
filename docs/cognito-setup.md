@@ -100,7 +100,7 @@ Follow [github-oidc-setup.md](github-oidc-setup.md) Steps 1–3. The merged work
 
 ## Step 5 — Check the pull request
 
-On GitHub, open the `feature/cognito-and-oidc` pull request and confirm the **checks** are green.
+On GitHub, open the `feature/cognito-and-oidc` pull request and confirm both **PR Checks** jobs (backend tests and frontend build) are green. They build and test only; nothing is deployed before the merge.
 
 ---
 

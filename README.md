@@ -196,6 +196,10 @@ Triggers on any change inside `frontend/`:
 
 Triggers on any change inside `backend/` or `tests/`. A `test` job runs the pytest suite first; deployment only starts if it passes. Uses [dorny/paths-filter](https://github.com/dorny/paths-filter) to detect which functions changed — a change to `backend/shared/` triggers a redeploy of all 7 functions (since `shared/` is bundled into every ZIP). Only changed functions are repackaged and deployed via `aws lambda update-function-code`.
 
+### Pull request checks ([`.github/workflows/pr-checks.yml`](.github/workflows/pr-checks.yml))
+
+Every pull request into `main` runs the backend tests and a frontend build. It deploys nothing and needs no AWS credentials.
+
 ### Required GitHub Secrets
 
 Go to **Settings → Secrets and variables → Actions** and add:
