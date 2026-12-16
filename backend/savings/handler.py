@@ -6,9 +6,8 @@ from decimal import Decimal
 import boto3
 from boto3.dynamodb.conditions import Key
 
+from shared.auth import get_user_id
 from shared.response_helper import error, success
-
-USER_ID = "user#001"
 
 
 def _get_table():
@@ -20,8 +19,13 @@ def handler(event, context):
 
     if method == "OPTIONS":
         return success({})
+
+    user_id = get_user_id(event)
+    if not user_id:
+        return error("Unauthorized", 401)
+
     if method == "GET":
-        return _list()
+        return _list(user_id)
     if method == "POST":
         try:
             body = json.loads(event.get("body") or "{}")
@@ -30,19 +34,19 @@ def handler(event, context):
 
         action = body.get("action", "create")
         if action == "create":
-            return _create(body)
+            return _create(user_id, body)
         if action == "deposit":
-            return _deposit(body)
+            return _deposit(user_id, body)
         if action == "update":
-            return _update(body)
+            return _update(user_id, body)
         if action == "delete":
-            return _delete(body.get("goalId"))
+            return _delete(user_id, body.get("goalId"))
         return error(f"Unknown action: '{action}'")
 
     return error("Method not allowed", 405)
 
 
-def _create(body):
+def _create(user_id, body):
     try:
         name = body.get("name")
         target_amount = body.get("targetAmount")
@@ -55,7 +59,7 @@ def _create(body):
 
         _get_table().put_item(
             Item={
-                "userId": USER_ID,
+                "userId": user_id,
                 "goalId": goal_id,
                 "name": name,
                 "targetAmount": Decimal(str(target_amount)),
@@ -68,7 +72,7 @@ def _create(body):
         return error(str(exc), 500)
 
 
-def _deposit(body):
+def _deposit(user_id, body):
     goal_id = body.get("goalId")
     if not goal_id:
         return error("goalId is required")
@@ -78,7 +82,7 @@ def _deposit(body):
             return error("amount must be a positive number")
 
         _get_table().update_item(
-            Key={"userId": USER_ID, "goalId": goal_id},
+            Key={"userId": user_id, "goalId": goal_id},
             UpdateExpression="ADD currentAmount :amt",
             ExpressionAttributeValues={":amt": Decimal(str(amount))},
         )
@@ -87,7 +91,7 @@ def _deposit(body):
         return error(str(exc), 500)
 
 
-def _update(body):
+def _update(user_id, body):
     goal_id = body.get("goalId")
     if not goal_id:
         return error("goalId is required")
@@ -115,7 +119,7 @@ def _update(body):
             return error("No fields to update")
 
         kwargs = {
-            "Key": {"userId": USER_ID, "goalId": goal_id},
+            "Key": {"userId": user_id, "goalId": goal_id},
             "UpdateExpression": "SET " + ", ".join(updates),
             "ExpressionAttributeValues": values,
         }
@@ -128,20 +132,20 @@ def _update(body):
         return error(str(exc), 500)
 
 
-def _delete(goal_id):
+def _delete(user_id, goal_id):
     if not goal_id:
         return error("goalId is required")
     try:
-        _get_table().delete_item(Key={"userId": USER_ID, "goalId": goal_id})
+        _get_table().delete_item(Key={"userId": user_id, "goalId": goal_id})
         return success({"message": "Savings goal deleted"})
     except Exception as exc:
         return error(str(exc), 500)
 
 
-def _list():
+def _list(user_id):
     try:
         response = _get_table().query(
-            KeyConditionExpression=Key("userId").eq(USER_ID)
+            KeyConditionExpression=Key("userId").eq(user_id)
         )
         return success({"goals": response.get("Items", [])})
     except Exception as exc:

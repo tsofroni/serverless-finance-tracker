@@ -161,6 +161,8 @@ For every resource, enable CORS:
 
 > The Lambda handlers also return CORS headers directly, which ensures CORS works correctly with Lambda Proxy Integration.
 
+> **Sign-in:** after the API works, follow [cognito-setup.md](cognito-setup.md) to add Cognito user accounts and protect the methods with an authorizer. Keep `Authorization` in the allowed headers (the console's default list includes it).
+
 ---
 
 ## Step 6 — SNS Topic
@@ -236,3 +238,4 @@ For every resource, enable CORS:
 | weekly-analyzer | `SNS_TOPIC_ARN` | `arn:aws:sns:eu-central-1:<account-id>:finance-tracker-budget-alerts` |
 | alert-notifier | `SES_SENDER_EMAIL` | Your verified sender address |
 | alert-notifier | `SES_RECIPIENT_EMAIL` | Your alert recipient address |
+| weekly-analyzer | `ALERT_USER_ID` | Your Cognito user's `sub` (added in [cognito-setup.md](cognito-setup.md) Step 10) |

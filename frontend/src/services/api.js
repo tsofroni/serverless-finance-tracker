@@ -1,17 +1,36 @@
+import { clearSession, getIdToken } from "./auth";
+
 const BASE_URL = import.meta.env.VITE_API_URL || "";
 
 export const isApiConfigured = () => Boolean(import.meta.env.VITE_API_URL);
 
+// Fired when the API rejects the session; App listens and shows the sign-in screen.
+export const SESSION_EXPIRED_EVENT = "finance:session-expired";
+
+function sessionExpired() {
+  clearSession();
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  return new Error("Your session has expired. Please sign in again.");
+}
+
 async function request(path, options = {}) {
+  const token = getIdToken();
+  if (!token) throw sessionExpired();
+
   let response;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
-      headers: { "Content-Type": "application/json" },
       ...options,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     });
   } catch (networkErr) {
     throw new Error(`Network error — check your API URL and CORS settings. (${networkErr.message})`);
   }
+
+  if (response.status === 401) throw sessionExpired();
 
   let data;
   try {

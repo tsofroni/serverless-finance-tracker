@@ -7,9 +7,11 @@
 ![DynamoDB](https://img.shields.io/badge/AWS-DynamoDB-4053D6?logo=amazondynamodb&logoColor=white)
 ![API Gateway](https://img.shields.io/badge/AWS-API_Gateway-FF4F8B?logo=amazonapigateway&logoColor=white)
 
-A cloud-native personal finance tracker built entirely on AWS serverless infrastructure — no servers to manage, near-zero idle cost, and infinite scale. Track income and expenses, manage savings goals, configure category budgets, and receive automated weekly spending alerts via email.
+A cloud-native personal finance tracker built entirely on AWS serverless infrastructure — no servers to manage, near-zero idle cost, and infinite scale. Sign in with your own account, track income and expenses, manage savings goals, configure category budgets, and receive automated weekly spending alerts via email.
 
-Built as an AWS portfolio project demonstrating a real-world event-driven architecture across **8 AWS services**: Lambda, DynamoDB, API Gateway, S3, CloudFront, SNS, SES, and EventBridge Scheduler.
+**Live demo:** https://d26zhhheo6j6pg.cloudfront.net (sign up with any email address; your data is visible only to your account)
+
+Built as an AWS portfolio project demonstrating a real-world event-driven architecture across **9 AWS services**: Lambda, DynamoDB, API Gateway, Cognito, S3, CloudFront, SNS, SES, and EventBridge Scheduler.
 
 ---
 
@@ -26,6 +28,7 @@ Built as an AWS portfolio project demonstrating a real-world event-driven archit
                                               │
                           ┌───────────────────▼─────────────────────┐
                           │         API Gateway REST API             │
+                          │   Cognito authorizer (JWT) on GET/POST   │
                           │  /expenses  /income  /savings  /budget   │
                           │  /summary                                │
                           └──┬──────┬────────┬──────────┬───────────┘
@@ -57,7 +60,8 @@ EventBridge Scheduler (weekly cron)
 |---|---|
 | **AWS Lambda** | 7 independent functions — 5 HTTP handlers + 2 async pipeline stages |
 | **Amazon DynamoDB** | NoSQL storage with `userId + transactionId` composite key; on-demand billing |
-| **Amazon API Gateway** | REST API (Lambda proxy integration); single `prod` stage |
+| **Amazon API Gateway** | REST API (Lambda proxy integration); single `prod` stage; Cognito authorizer |
+| **Amazon Cognito** | User sign-up/sign-in via Hosted UI (Authorization Code + PKCE); the `sub` claim scopes all data |
 | **Amazon S3** | Static hosting for the Vite build output |
 | **Amazon CloudFront** | Global CDN with Origin Access Control (OAC) — S3 bucket stays private |
 | **Amazon SNS** | Decoupled pub/sub between the analyzer and the email notifier |
@@ -83,6 +87,7 @@ This project was deliberately built serverless-first to explore and demonstrate 
 serverless-finance-tracker/
 ├── backend/
 │   ├── shared/                    # Bundled into every Lambda ZIP
+│   │   ├── auth.py                # Reads the verified Cognito sub
 │   │   ├── response_helper.py     # CORS headers, JSON serialization
 │   │   ├── dynamodb_client.py     # Boto3 singleton
 │   │   └── constants.py           # Expense/income category lists
@@ -97,10 +102,14 @@ serverless-finance-tracker/
 │   └── src/
 │       ├── App.jsx                # Tab navigation shell
 │       ├── services/api.js        # All API calls (single source of truth)
+│       ├── services/auth.js       # Cognito Hosted UI sign-in (PKCE)
 │       └── components/            # Dashboard, ExpenseForm, IncomeForm,
 │                                  # SavingsGoals, BudgetSettings, MonthlySummary
+├── tests/                         # pytest + moto: auth, data isolation, analyzer
 └── docs/
     ├── setup-guide.md             # Step-by-step AWS Console deployment
+    ├── cognito-setup.md           # User accounts and API authorizer
+    ├── github-oidc-setup.md       # Keyless GitHub Actions deployments
     ├── api-documentation.md       # All endpoints with request/response schemas
     └── dynamodb-schema.md         # Table definitions and example items
 ```
@@ -117,6 +126,9 @@ DynamoDB's Python SDK uses `Decimal` for all numeric types to avoid float precis
 
 ### transactionId as sortable key
 Transaction IDs are formatted as `{iso-timestamp}#{uuid4()}`, e.g. `2025-11-14T10:32:01.123456+00:00#a1b2c3...`. This makes them naturally sortable by creation time without a secondary index.
+
+### User ID from verified claims only
+The Cognito authorizer verifies the token; each handler then takes the user ID from `requestContext.authorizer.claims.sub` (`shared/auth.py`) and returns `401` if it is missing. The ID is never read from the request body, so a client can't ask for someone else's data, and a method accidentally left unprotected fails closed.
 
 ### No Lambda Layers
 The `shared/` package is bundled into each function's ZIP at deploy time. This avoids Layer versioning complexity for a project of this scale, at the cost of slightly larger ZIPs.
@@ -136,10 +148,23 @@ npm install
 Create `frontend/.env.local`:
 ```
 VITE_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com/prod
+VITE_COGNITO_DOMAIN=https://<prefix>.auth.<region>.amazoncognito.com
+VITE_COGNITO_CLIENT_ID=<app-client-id>
+VITE_COGNITO_REDIRECT_URI=http://localhost:5173
+VITE_COGNITO_LOGOUT_URI=http://localhost:5173
 ```
 
 ```bash
 npm run dev
+```
+
+**Backend tests** (no AWS account needed; AWS is mocked with [moto](https://github.com/getmoto/moto)):
+
+```bash
+python -m venv venv
+venv/Scripts/activate      # Windows; on macOS/Linux: source venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pytest
 ```
 
 The app runs at `http://localhost:5173`. All API calls proxy to your deployed API Gateway.
@@ -150,7 +175,7 @@ The app runs at `http://localhost:5173`. All API calls proxy to your deployed AP
 
 All infrastructure is provisioned manually via the AWS Console — no IaC required for this project.
 
-Follow the step-by-step guide: **[docs/setup-guide.md](docs/setup-guide.md)**
+Follow the step-by-step guide: **[docs/setup-guide.md](docs/setup-guide.md)**, then add sign-in with **[docs/cognito-setup.md](docs/cognito-setup.md)**.
 
 Estimated setup time: ~45 minutes for a first deployment.
 
@@ -163,13 +188,13 @@ This project uses **GitHub Actions** for automated deployments on every push to 
 ### Frontend pipeline ([`.github/workflows/deploy-frontend.yml`](.github/workflows/deploy-frontend.yml))
 
 Triggers on any change inside `frontend/`:
-1. `npm ci` → `npm run build` (with `VITE_API_URL` injected from GitHub Secrets)
+1. `npm ci` → `npm run build` (with `VITE_API_URL` and the `VITE_COGNITO_*` settings injected from GitHub Secrets)
 2. `aws s3 sync` — uploads hashed assets with `immutable` cache headers; `index.html` with `no-cache`
 3. `aws cloudfront create-invalidation` — flushes the CDN edge caches
 
 ### Backend pipeline ([`.github/workflows/deploy-backend.yml`](.github/workflows/deploy-backend.yml))
 
-Triggers on any change inside `backend/`. Uses [dorny/paths-filter](https://github.com/dorny/paths-filter) to detect which functions changed — a change to `backend/shared/` triggers a redeploy of all 7 functions (since `shared/` is bundled into every ZIP). Only changed functions are repackaged and deployed via `aws lambda update-function-code`.
+Triggers on any change inside `backend/` or `tests/`. A `test` job runs the pytest suite first; deployment only starts if it passes. Uses [dorny/paths-filter](https://github.com/dorny/paths-filter) to detect which functions changed — a change to `backend/shared/` triggers a redeploy of all 7 functions (since `shared/` is bundled into every ZIP). Only changed functions are repackaged and deployed via `aws lambda update-function-code`.
 
 ### Required GitHub Secrets
 
@@ -177,14 +202,17 @@ Go to **Settings → Secrets and variables → Actions** and add:
 
 | Secret | Description |
 |---|---|
-| `AWS_ACCESS_KEY_ID` | IAM user access key |
-| `AWS_SECRET_ACCESS_KEY` | IAM user secret key |
+| `AWS_ROLE_ARN` | IAM role assumed via OIDC (no stored access keys; see [docs/github-oidc-setup.md](docs/github-oidc-setup.md)) |
 | `AWS_REGION` | e.g. `eu-central-1` |
 | `S3_BUCKET_NAME` | Frontend S3 bucket name |
 | `CLOUDFRONT_DISTRIBUTION_ID` | CloudFront distribution ID |
 | `VITE_API_URL` | API Gateway invoke URL + `/prod` |
+| `VITE_COGNITO_DOMAIN` | Cognito Hosted UI domain, including `https://` |
+| `VITE_COGNITO_CLIENT_ID` | Cognito app client ID |
+| `VITE_COGNITO_REDIRECT_URI` | Frontend URL Cognito returns to after sign-in |
+| `VITE_COGNITO_LOGOUT_URI` | Frontend URL Cognito returns to after sign-out |
 
-See [docs/cicd-aws-guide.md](docs/cicd-aws-guide.md) for the IAM policy the user needs, and for an alternative implementation using **AWS CodePipeline + CodeBuild** or **AWS Amplify**.
+See [docs/cicd-aws-guide.md](docs/cicd-aws-guide.md) for the role's IAM policy, and for an alternative implementation using **AWS CodePipeline + CodeBuild** or **AWS Amplify**.
 
 ---
 
@@ -193,6 +221,8 @@ See [docs/cicd-aws-guide.md](docs/cicd-aws-guide.md) for the IAM policy the user
 | Document | Contents |
 |---|---|
 | [docs/setup-guide.md](docs/setup-guide.md) | Full 10-step AWS Console deployment walkthrough |
+| [docs/cognito-setup.md](docs/cognito-setup.md) | Cognito user accounts, API authorizer, rollout order |
+| [docs/github-oidc-setup.md](docs/github-oidc-setup.md) | Keyless GitHub Actions deployments with an OIDC role |
 | [docs/cicd-aws-guide.md](docs/cicd-aws-guide.md) | CI/CD with CodePipeline, CodeBuild, and Amplify |
 | [docs/api-documentation.md](docs/api-documentation.md) | All API endpoints, request/response schemas |
 | [docs/dynamodb-schema.md](docs/dynamodb-schema.md) | DynamoDB table definitions and example items |

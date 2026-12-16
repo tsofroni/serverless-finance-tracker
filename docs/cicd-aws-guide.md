@@ -269,9 +269,16 @@ phases:
 
 ---
 
-## IAM User for GitHub Actions
+## IAM Role for GitHub Actions (OIDC)
 
-If you use the GitHub Actions approach, you need an IAM user with static credentials that GitHub stores as repository secrets.
+The workflows in this repository sign in to AWS through **OpenID Connect**: GitHub proves which repository and branch a run comes from, and AWS returns temporary credentials for one IAM role. No access keys are stored in GitHub.
+
+**Follow [github-oidc-setup.md](github-oidc-setup.md)** to create the identity provider, the role and the `AWS_ROLE_ARN` secret. The role's permissions policy is the same one shown below.
+
+<details>
+<summary>Legacy: IAM user with access keys (no longer used)</summary>
+
+Earlier versions of the workflows used an IAM user with static credentials stored as repository secrets. Long-lived keys stay valid until someone deletes them, so prefer the OIDC role.
 
 ### Create the IAM User
 
@@ -321,14 +328,20 @@ If you use the GitHub Actions approach, you need an IAM user with static credent
 
 Go to your GitHub repository → **Settings → Secrets and variables → Actions → New repository secret**:
 
+</details>
+
+### GitHub Secrets used by the workflows
+
+Go to your GitHub repository → **Settings → Secrets and variables → Actions → New repository secret**:
+
 | Secret Name | Value |
 |---|---|
-| `AWS_ACCESS_KEY_ID` | From the IAM user access key |
-| `AWS_SECRET_ACCESS_KEY` | From the IAM user secret key |
+| `AWS_ROLE_ARN` | ARN of the OIDC deploy role ([github-oidc-setup.md](github-oidc-setup.md)) |
 | `AWS_REGION` | e.g., `eu-central-1` |
 | `S3_BUCKET_NAME` | Your frontend S3 bucket name |
 | `CLOUDFRONT_DISTRIBUTION_ID` | From CloudFront console (e.g., `E1ABCD2EFGH3IJ`) |
 | `VITE_API_URL` | Your API Gateway invoke URL + `/prod` |
+| `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_REDIRECT_URI`, `VITE_COGNITO_LOGOUT_URI` | Cognito Hosted UI settings ([cognito-setup.md](cognito-setup.md) Step 2) |
 
 Once all secrets are set, push any change to `frontend/` and the workflow runs automatically.
 

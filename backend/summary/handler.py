@@ -4,9 +4,8 @@ from decimal import Decimal
 import boto3
 from boto3.dynamodb.conditions import Attr, Key
 
+from shared.auth import get_user_id
 from shared.response_helper import error, success
-
-USER_ID = "user#001"
 
 
 def _get_table():
@@ -17,6 +16,10 @@ def handler(event, context):
     if event.get("httpMethod") == "OPTIONS":
         return success({})
 
+    user_id = get_user_id(event)
+    if not user_id:
+        return error("Unauthorized", 401)
+
     params = event.get("queryStringParameters") or {}
     month = params.get("month")
 
@@ -25,7 +28,7 @@ def handler(event, context):
 
     try:
         response = _get_table().query(
-            KeyConditionExpression=Key("userId").eq(USER_ID),
+            KeyConditionExpression=Key("userId").eq(user_id),
             FilterExpression=Attr("date").begins_with(month),
         )
         items = response.get("Items", [])

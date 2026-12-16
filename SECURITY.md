@@ -70,7 +70,9 @@ The `Resource: *` for SES is a current simplification. In a hardened setup, this
 
 ## API Gateway
 
-- **No authentication** — the API is unauthenticated by design. This is a single-user personal tool deployed under a private CloudFront distribution. No API keys, JWT, or Cognito are used.
+- **Cognito authorizer** — every `GET` and `POST` method requires a valid Cognito ID token (`Authorization: Bearer <token>`). API Gateway verifies signature, issuer, audience and expiry before Lambda runs. `OPTIONS` methods stay unauthenticated because browsers send preflight requests without credentials.
+- **Fail closed** — each handler reads the user ID only from `requestContext.authorizer.claims.sub`. If it is missing (for example because a method was left without the authorizer), the handler returns `401` instead of falling back to a default user.
+- **Sign-in flow** — the frontend uses the Cognito Hosted UI with the OAuth 2.0 Authorization Code flow and PKCE. The app client has no client secret. The ID token is kept in `sessionStorage` and discarded 60 seconds before it expires.
 - **CORS headers** — `Access-Control-Allow-Origin: *` is set in both the Lambda response headers and the API Gateway OPTIONS Mock integration. For stricter deployments, replace `*` with the specific CloudFront domain.
 - **HTTPS only** — API Gateway enforces HTTPS on all invoke URLs.
 
@@ -86,9 +88,9 @@ The `Resource: *` for SES is a current simplification. In a hardened setup, this
 
 ## DynamoDB Data Isolation
 
-All items in every DynamoDB table include a `userId` partition key (`"user#001"`). This is currently hardcoded — there is only one user and no authentication layer.
+All items in every DynamoDB table use the signed-in user's Cognito `sub` as the `userId` partition key. Every read and write is a `Query` or key-based operation inside that partition, so one user cannot read or change another user's items, even by guessing a `transactionId` or `goalId`. The test suite (`tests/test_auth.py`) checks this isolation for every handler.
 
-In a multi-user scenario, this key would be derived from the authenticated user's identity (e.g., a Cognito sub), and each Lambda would validate the token and use the verified sub as the partition key. The data model is already structured to support this — no schema changes would be needed, only authentication middleware.
+The weekly budget analyzer runs for one configured user (`ALERT_USER_ID`), because SES in sandbox mode can only email verified addresses.
 
 ---
 
@@ -96,13 +98,13 @@ In a multi-user scenario, this key would be derived from the authenticated user'
 
 | Concern | Current state | Production approach |
 |---|---|---|
-| Authentication | None — single user | Amazon Cognito User Pool + API Gateway Cognito Authorizer |
-| userId | Hardcoded `"user#001"` | Derived from JWT `sub` claim |
+| Budget alerts | One configured user (`ALERT_USER_ID`), SES sandbox | SES production access; look up each user's email in Cognito |
 | CORS | `Allow-Origin: *` | Restrict to specific frontend domain |
 | SES Resource | `*` | Restrict to verified identity ARNs |
 | IAM Role | Shared across all Lambdas | Separate role per function, minimum permissions |
 | DynamoDB | On-demand | Evaluate provisioned capacity for predictable workloads |
 | API rate limiting | None | API Gateway usage plans + throttling |
+| CI/CD credentials | OIDC role (no stored keys) | Same, plus separate roles per workflow |
 
 ---
 
