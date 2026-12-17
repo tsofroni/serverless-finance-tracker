@@ -6,7 +6,7 @@ Stores both expenses and income as a single table with a `type` discriminator.
 
 | Attribute | Type | Key | Description |
 |---|---|---|---|
-| `userId` | String | PK | User identifier — hardcoded `user#001` |
+| `userId` | String | PK | Cognito `sub` of the signed-in user (from the API Gateway authorizer) |
 | `transactionId` | String | SK | `{ISO-timestamp}#{uuid4}` — sortable by insert time |
 | `type` | String | — | `"expense"` or `"income"` |
 | `amount` | Number | — | Transaction amount |
@@ -19,7 +19,7 @@ Stores both expenses and income as a single table with a `type` discriminator.
 **Example item — expense:**
 ```json
 {
-  "userId": "user#001",
+  "userId": "3f1c9a2e-8b4d-4e6f-9a10-5c7d2b8e4f01",
   "transactionId": "2026-05-23T08:15:30.123456+00:00#550e8400-e29b-41d4-a716-446655440000",
   "type": "expense",
   "amount": 42.50,
@@ -32,7 +32,7 @@ Stores both expenses and income as a single table with a `type` discriminator.
 **Example item — income:**
 ```json
 {
-  "userId": "user#001",
+  "userId": "3f1c9a2e-8b4d-4e6f-9a10-5c7d2b8e4f01",
   "transactionId": "2026-05-01T06:00:00.000000+00:00#7c9e6679-7425-40de-944b-e07fc1f90ae7",
   "type": "income",
   "amount": 3000.00,
@@ -60,7 +60,7 @@ Stores both expenses and income as a single table with a `type` discriminator.
 **Example item:**
 ```json
 {
-  "userId": "user#001",
+  "userId": "3f1c9a2e-8b4d-4e6f-9a10-5c7d2b8e4f01",
   "goalId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
   "name": "Emergency Fund",
   "targetAmount": 5000.00,
@@ -85,7 +85,7 @@ Stores both expenses and income as a single table with a `type` discriminator.
 **Example item:**
 ```json
 {
-  "userId": "user#001",
+  "userId": "3f1c9a2e-8b4d-4e6f-9a10-5c7d2b8e4f01",
   "category": "food",
   "monthlyLimit": 400.00,
   "alertThreshold": 0.80

@@ -19,6 +19,62 @@
   letter-spacing: 0.01em;
 }
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.userEmail {
+  font-size: 0.82rem;
+  opacity: 0.8;
+}
+
+.signIn {
+  max-width: 460px;
+  margin: 3rem auto 0;
+  padding: 2rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.signIn h2 {
+  margin-bottom: 0.75rem;
+  color: var(--text);
+}
+
+.signIn p {
+  margin-bottom: 1.25rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.signInButton {
+  padding: 0.65rem 1.6rem;
+  border: none;
+  border-radius: 20px;
+  background: var(--header-bg);
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.signInButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.authError {
+  color: #c0392b;
+  font-weight: 500;
+}
+
 .darkToggle {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.3);

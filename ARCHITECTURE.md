@@ -48,7 +48,7 @@ EventBridge Scheduler (weekly cron)
 - Each resource (`/expenses`, `/income`, `/savings`, `/budget`, `/summary`) maps to one Lambda function via Lambda Proxy Integration.
 - Only `GET` and `POST` methods are used — all mutations go through `POST` with an `action` discriminator (`create`, `update`, `delete`, `deposit`). This avoids CORS preflight issues with `DELETE`/`PUT`. See [LESSONS_LEARNED.md](LESSONS_LEARNED.md#1-cors-and-api-gateway--the-preflight-trap).
 - CORS headers are set both in the OPTIONS Mock integration and in every Lambda response — belt-and-suspenders approach.
-- No authentication — designed as a single-user personal tool.
+- A **Cognito User Pool authorizer** validates the ID token on every `GET`/`POST` method before Lambda runs; `OPTIONS` stays open for CORS preflight. Gateway Responses add CORS headers to 4XX/5XX errors so the browser can read a `401`. See [docs/cognito-setup.md](docs/cognito-setup.md).
 
 ### Lambda Functions
 
@@ -73,7 +73,7 @@ No Lambda Layers are used — the shared code is small enough that per-function 
 
 ### DynamoDB
 
-Three tables, all with `userId` as the partition key for single-user scoping. The schema is designed so that adding multi-user support later requires only authentication middleware — no table restructuring.
+Three tables, all with `userId` as the partition key. `userId` is the Cognito `sub` claim of the signed-in user, taken from the authorizer's verified claims (`backend/shared/auth.py`), so every query is scoped to one user's partition. Adding multi-user support required no table restructuring.
 
 | Table | PK | SK | Notes |
 |---|---|---|---|
@@ -124,7 +124,8 @@ A typical expense creation request:
 - IAM least privilege: each Lambda reads only from the tables it needs.
 - S3 bucket is private; CloudFront accesses via OAC signed requests.
 - CORS open to `*` — acceptable for a personal tool; restrict to the CloudFront domain for stricter deployments.
-- `userId` is hardcoded (`"user#001"`) — a multi-user version would derive this from a JWT claim via a Cognito Authorizer.
+- `userId` comes from the verified JWT `sub` claim, never from the request body or query string; a request without verified claims gets `401` (fail closed).
+- GitHub Actions deploys through an OIDC-federated IAM role with no stored access keys. See [docs/github-oidc-setup.md](docs/github-oidc-setup.md).
 
 ---
 

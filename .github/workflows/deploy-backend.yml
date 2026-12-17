@@ -5,8 +5,33 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "tests/**"
+      - "requirements-dev.txt"
+      - ".github/workflows/deploy-backend.yml"
+
+# Required for OIDC: lets the workflow request a GitHub identity token.
+permissions:
+  id-token: write
+  contents: read
 
 jobs:
+  # -----------------------------------------------------------------------
+  # Step 0: run the test suite (moto-mocked AWS, no credentials needed).
+  # Nothing is deployed unless every test passes.
+  # -----------------------------------------------------------------------
+  test:
+    name: Run backend tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest tests/ -q -p no:cacheprovider
+
   # -----------------------------------------------------------------------
   # Step 1: detect which functions were touched.
   # A change to backend/shared/ triggers a redeploy of ALL functions
@@ -57,7 +82,7 @@ jobs:
   # -----------------------------------------------------------------------
   deploy:
     name: Package & deploy changed functions
-    needs: detect-changes
+    needs: [test, detect-changes]
     runs-on: ubuntu-latest
     # Only run if at least one function actually changed
     if: |
@@ -74,9 +99,11 @@ jobs:
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
+        # Short-lived credentials via GitHub OIDC: GitHub proves the workflow's
+        # identity to AWS, which returns temporary keys for the deploy role.
+        # No long-lived access keys are stored in GitHub (docs/github-oidc-setup.md).
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Package and deploy changed functions

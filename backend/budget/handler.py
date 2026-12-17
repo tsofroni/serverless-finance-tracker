@@ -5,9 +5,8 @@ from decimal import Decimal
 import boto3
 from boto3.dynamodb.conditions import Key
 
+from shared.auth import get_user_id
 from shared.response_helper import error, success
-
-USER_ID = "user#001"
 
 
 def _get_table():
@@ -19,14 +18,19 @@ def handler(event, context):
 
     if method == "OPTIONS":
         return success({})
+
+    user_id = get_user_id(event)
+    if not user_id:
+        return error("Unauthorized", 401)
+
     if method == "POST":
-        return _upsert(event)
+        return _upsert(user_id, event)
     if method == "GET":
-        return _list()
+        return _list(user_id)
     return error("Method not allowed", 405)
 
 
-def _upsert(event):
+def _upsert(user_id, event):
     try:
         body = json.loads(event.get("body") or "{}")
         category = body.get("category")
@@ -38,7 +42,7 @@ def _upsert(event):
 
         _get_table().put_item(
             Item={
-                "userId": USER_ID,
+                "userId": user_id,
                 "category": category,
                 "monthlyLimit": Decimal(str(monthly_limit)),
                 "alertThreshold": Decimal(str(alert_threshold)),
@@ -49,10 +53,10 @@ def _upsert(event):
         return error(str(exc), 500)
 
 
-def _list():
+def _list(user_id):
     try:
         response = _get_table().query(
-            KeyConditionExpression=Key("userId").eq(USER_ID)
+            KeyConditionExpression=Key("userId").eq(user_id)
         )
         return success({"budgets": response.get("Items", [])})
     except Exception as exc:

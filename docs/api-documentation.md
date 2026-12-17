@@ -4,6 +4,16 @@ Base URL: `https://<api-id>.execute-api.<region>.amazonaws.com/prod`
 
 All endpoints return JSON. All responses include CORS headers (`Access-Control-Allow-Origin: *`).
 
+### Authentication
+
+Every `GET` and `POST` request needs a Cognito ID token:
+
+```
+Authorization: Bearer <id-token>
+```
+
+The frontend gets the token from the Cognito Hosted UI (see [cognito-setup.md](cognito-setup.md)). API Gateway rejects a missing, invalid or expired token with `401 {"message": "Unauthorized"}` before any Lambda runs. All data is scoped to the token's user (`sub` claim), so `userId` in the responses below is always the caller's own ID.
+
 ---
 
 ## Expenses
@@ -49,7 +59,7 @@ Retrieve all expenses for the user.
 {
   "expenses": [
     {
-      "userId": "user#001",
+      "userId": "3f1c9a2e-8b4d-4e6f-9a10-5c7d2b8e4f01",
       "transactionId": "2026-05-23T08:00:00.000000+00:00#...",
       "type": "expense",
       "amount": 42.5,
@@ -122,7 +132,7 @@ Retrieve all income records for the user.
 {
   "income": [
     {
-      "userId": "user#001",
+      "userId": "3f1c9a2e-8b4d-4e6f-9a10-5c7d2b8e4f01",
       "transactionId": "2026-05-23T08:00:00.000000+00:00#...",
       "type": "income",
       "amount": 3000.0,
@@ -183,7 +193,7 @@ Retrieve all savings goals.
 {
   "goals": [
     {
-      "userId": "user#001",
+      "userId": "3f1c9a2e-8b4d-4e6f-9a10-5c7d2b8e4f01",
       "goalId": "550e8400-...",
       "name": "Emergency Fund",
       "targetAmount": 5000.0,
@@ -262,7 +272,7 @@ Retrieve all budget settings for the user.
 {
   "budgets": [
     {
-      "userId": "user#001",
+      "userId": "3f1c9a2e-8b4d-4e6f-9a10-5c7d2b8e4f01",
       "category": "food",
       "monthlyLimit": 400.0,
       "alertThreshold": 0.8

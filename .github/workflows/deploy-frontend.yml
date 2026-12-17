@@ -5,6 +5,12 @@ on:
     branches: [main]
     paths:
       - "frontend/**"
+      - ".github/workflows/deploy-frontend.yml"
+
+# Required for OIDC: lets the workflow request a GitHub identity token.
+permissions:
+  id-token: write
+  contents: read
 
 jobs:
   deploy:
@@ -31,12 +37,18 @@ jobs:
         working-directory: frontend
         env:
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
+          VITE_COGNITO_DOMAIN: ${{ secrets.VITE_COGNITO_DOMAIN }}
+          VITE_COGNITO_CLIENT_ID: ${{ secrets.VITE_COGNITO_CLIENT_ID }}
+          VITE_COGNITO_REDIRECT_URI: ${{ secrets.VITE_COGNITO_REDIRECT_URI }}
+          VITE_COGNITO_LOGOUT_URI: ${{ secrets.VITE_COGNITO_LOGOUT_URI }}
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
+        # Short-lived credentials via GitHub OIDC: GitHub proves the workflow's
+        # identity to AWS, which returns temporary keys for the deploy role.
+        # No long-lived access keys are stored in GitHub (docs/github-oidc-setup.md).
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ secrets.AWS_REGION }}
 
       # Upload hashed assets (JS/CSS) with long-lived immutable cache.

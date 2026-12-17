@@ -6,7 +6,6 @@ from decimal import Decimal
 import boto3
 from boto3.dynamodb.conditions import Attr, Key
 
-USER_ID = "user#001"
 
 
 def _get_transactions_table():
@@ -18,11 +17,19 @@ def _get_budgets_table():
 
 
 def handler(event, context):
+    # Budget alerts are emailed through SES to one fixed recipient
+    # (SES_RECIPIENT_EMAIL on the alert-notifier). While SES is in sandbox
+    # mode it can only send to verified addresses, so alerts cover a single
+    # account: the Cognito user ID (sub) configured here.
+    user_id = os.environ.get("ALERT_USER_ID")
+    if not user_id:
+        return {"statusCode": 200, "body": json.dumps({"message": "ALERT_USER_ID not configured; skipping"})}
+
     try:
         current_month = datetime.now(timezone.utc).strftime("%Y-%m")
 
         budgets_response = _get_budgets_table().query(
-            KeyConditionExpression=Key("userId").eq(USER_ID)
+            KeyConditionExpression=Key("userId").eq(user_id)
         )
         budgets = {item["category"]: item for item in budgets_response.get("Items", [])}
 
@@ -30,7 +37,7 @@ def handler(event, context):
             return {"statusCode": 200, "body": json.dumps({"message": "No budgets configured"})}
 
         transactions_response = _get_transactions_table().query(
-            KeyConditionExpression=Key("userId").eq(USER_ID),
+            KeyConditionExpression=Key("userId").eq(user_id),
             FilterExpression=Attr("type").eq("expense") & Attr("date").begins_with(current_month),
         )
 

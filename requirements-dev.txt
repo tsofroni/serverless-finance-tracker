@@ -1,0 +1,5 @@
+# Test dependencies only. The Lambda functions use nothing beyond the boto3
+# that the Python 3.12 Lambda runtime already provides.
+boto3>=1.34
+moto[dynamodb,sns,sqs]>=5.0
+pytest>=8.0

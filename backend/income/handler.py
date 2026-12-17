@@ -7,9 +7,8 @@ from decimal import Decimal
 import boto3
 from boto3.dynamodb.conditions import Attr, Key
 
+from shared.auth import get_user_id
 from shared.response_helper import error, success
-
-USER_ID = "user#001"
 
 
 def _get_table():
@@ -21,8 +20,13 @@ def handler(event, context):
 
     if method == "OPTIONS":
         return success({})
+
+    user_id = get_user_id(event)
+    if not user_id:
+        return error("Unauthorized", 401)
+
     if method == "GET":
-        return _list()
+        return _list(user_id)
     if method == "POST":
         try:
             body = json.loads(event.get("body") or "{}")
@@ -31,17 +35,17 @@ def handler(event, context):
 
         action = body.get("action", "create")
         if action == "create":
-            return _create(body)
+            return _create(user_id, body)
         if action == "update":
-            return _update(body)
+            return _update(user_id, body)
         if action == "delete":
-            return _delete(body.get("transactionId"))
+            return _delete(user_id, body.get("transactionId"))
         return error(f"Unknown action: '{action}'")
 
     return error("Method not allowed", 405)
 
 
-def _create(body):
+def _create(user_id, body):
     try:
         amount = body.get("amount")
         category = body.get("category")
@@ -56,7 +60,7 @@ def _create(body):
 
         _get_table().put_item(
             Item={
-                "userId": USER_ID,
+                "userId": user_id,
                 "transactionId": transaction_id,
                 "type": "income",
                 "amount": Decimal(str(amount)),
@@ -71,7 +75,7 @@ def _create(body):
         return error(str(exc), 500)
 
 
-def _update(body):
+def _update(user_id, body):
     transaction_id = body.get("transactionId")
     if not transaction_id:
         return error("transactionId is required")
@@ -86,7 +90,7 @@ def _update(body):
 
         # 'date' is a DynamoDB reserved word — must be aliased
         _get_table().update_item(
-            Key={"userId": USER_ID, "transactionId": transaction_id},
+            Key={"userId": user_id, "transactionId": transaction_id},
             UpdateExpression="SET amount = :amt, category = :cat, description = :desc, #dt = :date, recurring = :rec",
             ExpressionAttributeNames={"#dt": "date"},
             ExpressionAttributeValues={
@@ -102,22 +106,22 @@ def _update(body):
         return error(str(exc), 500)
 
 
-def _delete(transaction_id):
+def _delete(user_id, transaction_id):
     if not transaction_id:
         return error("transactionId is required")
     try:
         _get_table().delete_item(
-            Key={"userId": USER_ID, "transactionId": transaction_id}
+            Key={"userId": user_id, "transactionId": transaction_id}
         )
         return success({"message": "Income deleted"})
     except Exception as exc:
         return error(str(exc), 500)
 
 
-def _list():
+def _list(user_id):
     try:
         response = _get_table().query(
-            KeyConditionExpression=Key("userId").eq(USER_ID),
+            KeyConditionExpression=Key("userId").eq(user_id),
             FilterExpression=Attr("type").eq("income"),
         )
         return success({"income": response.get("Items", [])})
