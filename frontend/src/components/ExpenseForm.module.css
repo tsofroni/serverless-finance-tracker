@@ -50,22 +50,24 @@
   cursor: not-allowed;
 }
 
-.checkLabel {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.88rem;
+.form .recurBtn {
+  padding: 0.5rem 0.9rem;
+  background: transparent;
+  border: 1px dashed var(--border-input);
   color: var(--text-secondary);
+  font-weight: 500;
   white-space: nowrap;
-  flex-shrink: 0;
-  cursor: pointer;
 }
 
-.checkLabel input[type="checkbox"] {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 auto;
-  accent-color: #c0392b;
+.form .recurBtn:hover {
+  border-color: #c0392b;
+  color: #c0392b;
+}
+
+.form .recurActive {
+  border: 1px solid #c0392b;
+  color: #c0392b;
+  font-weight: 600;
 }
 
 .toolbar {
@@ -189,8 +191,24 @@
 }
 
 .recurringBadge {
-  margin-left: 0.4rem;
-  font-size: 0.85rem;
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--border-input);
+  border-radius: 10px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.autoBadge {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  font-size: 0.72rem;
+  color: var(--text-muted);
 }
 
 .amountCell {

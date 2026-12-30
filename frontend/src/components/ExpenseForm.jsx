@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { getExpenses, addExpense, editExpense, deleteExpense } from "../services/api";
 import { useToast } from "../context/ToastContext";
 import { EXPENSE_ICONS, EXPENSE_CATEGORIES } from "../constants/categories";
+import { formatRecurrence, normalizeRecurrence } from "../constants/recurrence";
+import RecurrenceModal from "./RecurrenceModal";
 import styles from "./ExpenseForm.module.css";
 
 const today = () => new Date().toISOString().slice(0, 10);
-const INITIAL_FORM = { amount: "", category: "food", description: "", date: today(), recurring: false };
+const INITIAL_FORM = { amount: "", category: "food", description: "", date: today(), recurrence: null };
 
 function formatCurrency(amount) {
   return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(amount);
@@ -21,6 +23,7 @@ function ExpenseForm() {
   const [error, setError] = useState(null);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState({ field: "date", dir: "desc" });
+  const [recurrenceOpen, setRecurrenceOpen] = useState(false);
 
   useEffect(() => {
     load();
@@ -46,7 +49,7 @@ function ExpenseForm() {
       category: expense.category,
       description: expense.description || "",
       date: expense.date,
-      recurring: expense.recurring || false,
+      recurrence: expense.recurring ? normalizeRecurrence(expense.recurrence) : null,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -62,7 +65,7 @@ function ExpenseForm() {
     setError(null);
     try {
       setSubmitting(true);
-      const payload = { ...form, amount: parseFloat(form.amount) };
+      const payload = { ...form, amount: parseFloat(form.amount), recurring: Boolean(form.recurrence) };
       if (editingId) {
         await editExpense(editingId, payload);
         showToast("Expense updated!");
@@ -106,9 +109,9 @@ function ExpenseForm() {
   }
 
   function exportCSV() {
-    const rows = [["Date", "Category", "Description", "Amount", "Recurring"]];
+    const rows = [["Date", "Category", "Description", "Amount", "Repeats"]];
     filtered.forEach((e) => {
-      rows.push([e.date, e.category, e.description || "", e.amount, e.recurring ? "Yes" : "No"]);
+      rows.push([e.date, e.category, e.description || "", e.amount, e.recurring ? formatRecurrence(e.recurrence) : "No"]);
     });
     const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -173,14 +176,15 @@ function ExpenseForm() {
           onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
           required
         />
-        <label className={styles.checkLabel}>
-          <input
-            type="checkbox"
-            checked={form.recurring}
-            onChange={(e) => setForm((f) => ({ ...f, recurring: e.target.checked }))}
-          />
-          Recurring
-        </label>
+        <button
+          type="button"
+          className={`${styles.recurBtn} ${form.recurrence ? styles.recurActive : ""}`}
+          onClick={() => setRecurrenceOpen(true)}
+          aria-haspopup="dialog"
+          title={form.recurrence ? "Change how often this repeats" : "Make this repeat"}
+        >
+          🔁 {form.recurrence ? formatRecurrence(form.recurrence) : "Recurring"}
+        </button>
         <button type="submit" disabled={submitting}>
           {submitting ? "Saving…" : editingId ? "Update" : "Add Expense"}
         </button>
@@ -190,6 +194,23 @@ function ExpenseForm() {
           </button>
         )}
       </form>
+
+      <RecurrenceModal
+        open={recurrenceOpen}
+        kind="expense"
+        accent="#c0392b"
+        recurrence={form.recurrence}
+        startDate={form.date}
+        onSave={(recurrence) => {
+          setForm((f) => ({ ...f, recurrence }));
+          setRecurrenceOpen(false);
+        }}
+        onRemove={() => {
+          setForm((f) => ({ ...f, recurrence: null }));
+          setRecurrenceOpen(false);
+        }}
+        onClose={() => setRecurrenceOpen(false)}
+      />
 
       <div className={styles.toolbar}>
         <div className={styles.totalBar}>
@@ -252,8 +273,15 @@ function ExpenseForm() {
                   </td>
                   <td>
                     {expense.description}
+                    {expense.generatedFrom && (
+                      <span className={styles.autoBadge} title="Added automatically from a recurring entry">
+                        auto
+                      </span>
+                    )}
                     {expense.recurring && (
-                      <span className={styles.recurringBadge} title="Recurring">🔁</span>
+                      <span className={styles.recurringBadge} title={`Repeats: ${formatRecurrence(expense.recurrence)}`}>
+                        🔁 {formatRecurrence(expense.recurrence)}
+                      </span>
                     )}
                   </td>
                   <td className={styles.amountCell}>{formatCurrency(expense.amount)}</td>

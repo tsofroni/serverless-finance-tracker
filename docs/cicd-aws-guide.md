@@ -256,6 +256,7 @@ phases:
         deploy_lambda backend/summary         finance-tracker-summary
         deploy_lambda backend/weekly-analyzer finance-tracker-weekly-analyzer
         deploy_lambda backend/alert-notifier  finance-tracker-alert-notifier
+        deploy_lambda backend/recurring-generator finance-tracker-recurring-generator
 ```
 
 **Required IAM permission for CodeBuild role:**

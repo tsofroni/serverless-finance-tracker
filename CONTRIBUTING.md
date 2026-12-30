@@ -76,6 +76,7 @@ backend/
   summary/
   weekly-analyzer/
   alert-notifier/
+  recurring-generator/
 frontend/
   src/
     constants/     # Category icons and lists
@@ -97,7 +98,7 @@ Edit files under `frontend/src/`. The dev server hot-reloads. When pushed to `ma
 ### Backend changes
 Edit `backend/<function>/handler.py` or files in `backend/shared/`. When pushed to `main`, the CI workflow detects which functions changed (including any that depend on `shared/`) and redeploys only those.
 
-> A change to `backend/shared/` triggers a redeploy of all 7 Lambda functions because `shared/` is bundled into every ZIP.
+> A change to `backend/shared/` triggers a redeploy of all 8 Lambda functions because `shared/` is bundled into every ZIP.
 
 ### Adding a new expense/income category
 1. Add the category string and emoji to `frontend/src/constants/categories.js`

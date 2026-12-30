@@ -145,6 +145,47 @@
   font-size: 0.82rem;
 }
 
+/* Upcoming recurring */
+.upcomingRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.upcomingDate {
+  width: 110px;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.upcomingName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upcomingFreq {
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.upcomingAmount {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.upcomingMore,
+.upcomingNote {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
 /* Sparkline */
 .sparklineSection {
   background: var(--surface);

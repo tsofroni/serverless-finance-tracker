@@ -27,6 +27,9 @@ EventBridge Scheduler (weekly cron)
        └─ SNS Topic: budget-alerts
             └─ Lambda: alert-notifier
                  └─ SES → Email
+
+EventBridge Scheduler (daily cron)
+  └─ Lambda: recurring-generator → transactions
 ```
 
 ---
@@ -52,7 +55,7 @@ EventBridge Scheduler (weekly cron)
 
 ### Lambda Functions
 
-Seven functions, each independently deployable as a ZIP containing `handler.py` + `shared/`:
+Eight functions, each independently deployable as a ZIP containing `handler.py` + `shared/`:
 
 | Function | Trigger | Table(s) | Description |
 |---|---|---|---|
@@ -63,11 +66,13 @@ Seven functions, each independently deployable as a ZIP containing `handler.py` 
 | `summary` | API Gateway | `transactions` | Monthly aggregation by category |
 | `weekly-analyzer` | EventBridge Scheduler | `transactions` + `budgets` | Compares spending to limits, publishes SNS alerts |
 | `alert-notifier` | SNS | — | Formats and sends HTML budget alert emails via SES |
+| `recurring-generator` | EventBridge Scheduler | `transactions` | Daily: adds the due repeats of recurring expenses and income |
 
 **Shared module** (`backend/shared/`): bundled into every ZIP. Contains:
 - `response_helper.py` — `success()`/`error()` with CORS headers and `_DecimalEncoder`
 - `dynamodb_client.py` — Boto3 singleton
 - `constants.py` — expense and income category lists
+- `recurrence.py` — validates a recurrence and computes repeat dates
 
 No Lambda Layers are used — the shared code is small enough that per-function bundling keeps the deployment model simple.
 
@@ -96,6 +101,18 @@ Three tables, all with `userId` as the partition key. `userId` is the Cognito `s
 3. For each category where `actual_spending >= monthly_limit × alert_threshold`, it publishes a JSON message to SNS: `{ category, monthlyLimit, currentSpending, percentage, month }`.
 4. **SNS** invokes `alert-notifier` synchronously for each published message.
 5. The notifier calls SES `send_email` with both an HTML body (styled table) and a plain-text body.
+
+### Recurring Entries
+
+An expense or income marked recurring stores how often it repeats (`recurrence: {interval, unit}`, e.g. every 2 months) and `nextDue`, the date of its next repeat.
+
+1. The `expenses`/`income` handlers set `nextDue` on every save: the first repeat on or after today. Repeats before today are not back-filled, so entering a rent payment dated last year does not create twelve entries.
+2. **EventBridge Scheduler** fires `recurring-generator` daily at 05:00 UTC. It scans for `recurring = true` items across all users and, for each one whose `nextDue` is today or earlier, writes a copy dated `nextDue` (with `generatedFrom` pointing at the source) and advances `nextDue`.
+3. Repeat dates are counted from the original date, not the previous repeat, so a series on the 31st lands on 28 Feb and returns to 31 Mar.
+4. **Idempotent:** a copy's `transactionId` is `{date}#recurring#{source uuid}`, written with `attribute_not_exists`, so a retried or doubled run adds nothing twice. Advancing `nextDue` is conditional on the source still being recurring with the same `nextDue`, so it never re-creates a deleted entry or overwrites a concurrent edit.
+5. The copies are ordinary transactions, so the monthly summary and budget alerts count them. The dashboard's "Upcoming" panel computes the next 30 days of repeats in the browser from the same rules (`frontend/src/constants/recurrence.js`).
+
+**Trade-off:** the daily `Scan` reads the whole transactions table. That is cheap at personal scale; for many users a sparse GSI keyed on `nextDue` (only recurring items carry it) would let the job `Query` just the due items.
 
 > Note: EventBridge Scheduler is a distinct service from EventBridge Rules. See [LESSONS_LEARNED.md](LESSONS_LEARNED.md#5-eventbridge-scheduler-vs-eventbridge-rules).
 
