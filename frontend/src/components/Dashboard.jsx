@@ -77,15 +77,20 @@ function Sparkline({ data }) {
 const UPCOMING_DAYS = 30;
 const UPCOMING_LIMIT = 8;
 
-// Repeats of recurring expenses and income due in the next UPCOMING_DAYS days.
+// Expenses and income due in the next UPCOMING_DAYS days: entries already
+// dated after today (e.g. a first payment entered in advance), plus the
+// repeats of recurring entries that the daily job has not added yet.
 function getUpcoming(expenses, income) {
   const from = todayISO();
   const until = addDaysISO(from, UPCOMING_DAYS);
-  return [...expenses, ...income]
-    .flatMap((item) =>
-      occurrencesBetween(item, from, until).map((date) => ({ ...item, due: date }))
-    )
-    .sort((a, b) => a.due.localeCompare(b.due));
+  const all = [...expenses, ...income];
+  const entered = all
+    .filter((item) => item.date > from && item.date <= until)
+    .map((item) => ({ ...item, due: item.date }));
+  const repeats = all.flatMap((item) =>
+    occurrencesBetween(item, from, until).map((date) => ({ ...item, due: date }))
+  );
+  return [...entered, ...repeats].sort((a, b) => a.due.localeCompare(b.due));
 }
 
 function dueLabel(iso) {
@@ -112,6 +117,7 @@ function Dashboard() {
   const [monthData, setMonthData] = useState([]);
   const [goals, setGoals] = useState([]);
   const [upcoming, setUpcoming] = useState([]);
+  const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -182,7 +188,7 @@ function Dashboard() {
       {upcoming.length > 0 && (
         <section className={styles.section}>
           <h3>Upcoming — next {UPCOMING_DAYS} days</h3>
-          {upcoming.slice(0, UPCOMING_LIMIT).map((item) => {
+          {(showAllUpcoming ? upcoming : upcoming.slice(0, UPCOMING_LIMIT)).map((item) => {
             const isIncome = item.type === "income";
             const icon = (isIncome ? INCOME_ICONS : EXPENSE_ICONS)[item.category] || (isIncome ? "💰" : "📦");
             return (
@@ -190,7 +196,9 @@ function Dashboard() {
                 <span className={styles.upcomingDate}>{dueLabel(item.due)}</span>
                 <span className={styles.upcomingName}>
                   {icon} {item.description || item.category}
-                  <span className={styles.upcomingFreq}>🔁 {formatRecurrence(item.recurrence)}</span>
+                  {item.recurring && (
+                    <span className={styles.upcomingFreq}>🔁 {formatRecurrence(item.recurrence)}</span>
+                  )}
                 </span>
                 <span className={`${styles.upcomingAmount} ${isIncome ? styles.income : styles.expense}`}>
                   {isIncome ? "+" : "−"}{formatCurrency(item.amount)}
@@ -199,9 +207,15 @@ function Dashboard() {
             );
           })}
           {upcoming.length > UPCOMING_LIMIT && (
-            <p className={styles.upcomingMore}>+ {upcoming.length - UPCOMING_LIMIT} more</p>
+            <button
+              type="button"
+              className={styles.upcomingMore}
+              onClick={() => setShowAllUpcoming((v) => !v)}
+            >
+              {showAllUpcoming ? "Show less" : `Show all ${upcoming.length}`}
+            </button>
           )}
-          <p className={styles.upcomingNote}>Added automatically on the due date.</p>
+          <p className={styles.upcomingNote}>Repeats of recurring entries are added automatically on their due date.</p>
         </section>
       )}
 

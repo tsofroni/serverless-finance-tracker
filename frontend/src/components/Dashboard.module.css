@@ -180,7 +180,20 @@
   white-space: nowrap;
 }
 
-.upcomingMore,
+.upcomingMore {
+  align-self: flex-start;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--border-input);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.upcomingMore:hover {
+  background: var(--surface-alt);
+}
+
 .upcomingNote {
   font-size: 0.8rem;
   color: var(--text-muted);
