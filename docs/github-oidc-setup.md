@@ -62,7 +62,7 @@ The trust policy AWS generates should look like this. The `sub` condition is wha
 ### 2a. Give the role exactly what the workflows need
 
 1. Open the new role → **Permissions** → **Add permissions → Create inline policy** → **JSON**
-2. Paste the policy below and replace the placeholders. These are the same permissions the old IAM user had: upload the frontend, invalidate the CDN, update the seven Lambda functions.
+2. Paste the policy below and replace the placeholders. These are the same permissions the old IAM user had: upload the frontend, invalidate the CDN, update the eight Lambda functions.
 
 ```json
 {

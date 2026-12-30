@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { getSummary, getSavings } from "../services/api";
-import { EXPENSE_ICONS } from "../constants/categories";
+import { getSummary, getSavings, getExpenses, getIncome } from "../services/api";
+import { EXPENSE_ICONS, INCOME_ICONS } from "../constants/categories";
+import { addDaysISO, formatDateISO, formatRecurrence, occurrencesBetween, todayISO } from "../constants/recurrence";
 import styles from "./Dashboard.module.css";
 
 function formatCurrency(amount) {
@@ -73,6 +74,27 @@ function Sparkline({ data }) {
   );
 }
 
+const UPCOMING_DAYS = 30;
+const UPCOMING_LIMIT = 8;
+
+// Repeats of recurring expenses and income due in the next UPCOMING_DAYS days.
+function getUpcoming(expenses, income) {
+  const from = todayISO();
+  const until = addDaysISO(from, UPCOMING_DAYS);
+  return [...expenses, ...income]
+    .flatMap((item) =>
+      occurrencesBetween(item, from, until).map((date) => ({ ...item, due: date }))
+    )
+    .sort((a, b) => a.due.localeCompare(b.due));
+}
+
+function dueLabel(iso) {
+  const today = todayISO();
+  if (iso === today) return "Today";
+  if (iso === addDaysISO(today, 1)) return "Tomorrow";
+  return formatDateISO(iso, { weekday: "short", day: "numeric", month: "short" });
+}
+
 function Delta({ current, previous, invert = false }) {
   if (previous == null || current == null) return null;
   const diff = current - previous;
@@ -89,6 +111,7 @@ function Delta({ current, previous, invert = false }) {
 function Dashboard() {
   const [monthData, setMonthData] = useState([]);
   const [goals, setGoals] = useState([]);
+  const [upcoming, setUpcoming] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -98,10 +121,13 @@ function Dashboard() {
   useEffect(() => {
     async function load() {
       try {
-        const [summaries, goalsData] = await Promise.all([
+        const [summaries, goalsData, expenseData, incomeData] = await Promise.all([
           Promise.all(months.map((m) => getSummary(m).catch(() => ({ totalIncome: 0, totalExpenses: 0, balance: 0, expensesByCategory: [] })))),
           getSavings(),
+          getExpenses().catch(() => ({ expenses: [] })),
+          getIncome().catch(() => ({ income: [] })),
         ]);
+        setUpcoming(getUpcoming(expenseData.expenses || [], incomeData.income || []));
         setMonthData(months.map((m, i) => ({ month: m, ...summaries[i] })));
         setGoals(goalsData.goals || []);
       } catch (err) {
@@ -153,6 +179,32 @@ function Dashboard() {
         <Sparkline data={monthData} />
       </section>
 
+      {upcoming.length > 0 && (
+        <section className={styles.section}>
+          <h3>Upcoming — next {UPCOMING_DAYS} days</h3>
+          {upcoming.slice(0, UPCOMING_LIMIT).map((item) => {
+            const isIncome = item.type === "income";
+            const icon = (isIncome ? INCOME_ICONS : EXPENSE_ICONS)[item.category] || (isIncome ? "💰" : "📦");
+            return (
+              <div key={`${item.transactionId}@${item.due}`} className={styles.upcomingRow}>
+                <span className={styles.upcomingDate}>{dueLabel(item.due)}</span>
+                <span className={styles.upcomingName}>
+                  {icon} {item.description || item.category}
+                  <span className={styles.upcomingFreq}>🔁 {formatRecurrence(item.recurrence)}</span>
+                </span>
+                <span className={`${styles.upcomingAmount} ${isIncome ? styles.income : styles.expense}`}>
+                  {isIncome ? "+" : "−"}{formatCurrency(item.amount)}
+                </span>
+              </div>
+            );
+          })}
+          {upcoming.length > UPCOMING_LIMIT && (
+            <p className={styles.upcomingMore}>+ {upcoming.length - UPCOMING_LIMIT} more</p>
+          )}
+          <p className={styles.upcomingNote}>Added automatically on the due date.</p>
+        </section>
+      )}
+
       {goals.length > 0 && (
         <section className={styles.section}>
           <h3>Savings Goals</h3>
@@ -196,7 +248,7 @@ function Dashboard() {
         </section>
       )}
 
-      {top3.length === 0 && goals.length === 0 && (
+      {top3.length === 0 && goals.length === 0 && upcoming.length === 0 && (
         <p className={styles.empty}>
           No data yet. Add some expenses and income to see your summary.
         </p>

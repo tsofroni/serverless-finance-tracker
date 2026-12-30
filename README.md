@@ -50,6 +50,9 @@ EventBridge Scheduler (weekly cron)
         └─► SNS Topic: budget-alerts
               └─► alert-notifier Lambda
                     └─► SES ─► Email
+
+EventBridge Scheduler (daily cron)
+  └─► recurring-generator Lambda ─► adds due recurring entries to transactions
 ```
 
 ---
@@ -58,7 +61,7 @@ EventBridge Scheduler (weekly cron)
 
 | Service | Role in this project |
 |---|---|
-| **AWS Lambda** | 7 independent functions — 5 HTTP handlers + 2 async pipeline stages |
+| **AWS Lambda** | 8 independent functions — 5 HTTP handlers + 2 async pipeline stages + 1 daily recurring-entry job |
 | **Amazon DynamoDB** | NoSQL storage with `userId + transactionId` composite key; on-demand billing |
 | **Amazon API Gateway** | REST API (Lambda proxy integration); single `prod` stage; Cognito authorizer |
 | **Amazon Cognito** | User sign-up/sign-in via Hosted UI (Authorization Code + PKCE); the `sub` claim scopes all data |
@@ -97,7 +100,8 @@ serverless-finance-tracker/
 │   ├── budget/handler.py          # Category budget limits
 │   ├── summary/handler.py         # Monthly aggregation
 │   ├── weekly-analyzer/handler.py # EventBridge → SNS alert trigger
-│   └── alert-notifier/handler.py  # SNS → SES email sender
+│   ├── alert-notifier/handler.py  # SNS → SES email sender
+│   └── recurring-generator/handler.py # Daily: adds due recurring entries
 ├── frontend/
 │   └── src/
 │       ├── App.jsx                # Tab navigation shell
@@ -194,7 +198,7 @@ Triggers on any change inside `frontend/`:
 
 ### Backend pipeline ([`.github/workflows/deploy-backend.yml`](.github/workflows/deploy-backend.yml))
 
-Triggers on any change inside `backend/` or `tests/`. A `test` job runs the pytest suite first; deployment only starts if it passes. Uses [dorny/paths-filter](https://github.com/dorny/paths-filter) to detect which functions changed — a change to `backend/shared/` triggers a redeploy of all 7 functions (since `shared/` is bundled into every ZIP). Only changed functions are repackaged and deployed via `aws lambda update-function-code`.
+Triggers on any change inside `backend/` or `tests/`. A `test` job runs the pytest suite first; deployment only starts if it passes. Uses [dorny/paths-filter](https://github.com/dorny/paths-filter) to detect which functions changed — a change to `backend/shared/` triggers a redeploy of all 8 functions (since `shared/` is bundled into every ZIP). Only changed functions are repackaged and deployed via `aws lambda update-function-code`.
 
 ### Pull request checks ([`.github/workflows/pr-checks.yml`](.github/workflows/pr-checks.yml))
 

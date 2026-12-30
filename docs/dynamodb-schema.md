@@ -13,6 +13,10 @@ Stores both expenses and income as a single table with a `type` discriminator.
 | `category` | String | — | Category (see below) |
 | `description` | String | — | Optional free-text note |
 | `date` | String | — | `YYYY-MM-DD` — used for month filtering |
+| `recurring` | Boolean | — | Whether the entry repeats |
+| `recurrence` | Map | — | Only when recurring: `{ "interval": 1–52, "unit": "week" \| "month" \| "year" }`, e.g. every 2 months. Max interval: 52 weeks, 24 months, 10 years. Missing on older recurring items, which count as monthly |
+| `nextDue` | String | — | Only when recurring: `YYYY-MM-DD` of the next repeat the `recurring-generator` job will add |
+| `generatedFrom` | String | — | Only on entries added by `recurring-generator`: the `transactionId` of the recurring entry they repeat |
 
 **Billing mode:** On-demand (PAY_PER_REQUEST)
 
@@ -38,7 +42,25 @@ Stores both expenses and income as a single table with a `type` discriminator.
   "amount": 3000.00,
   "category": "salary",
   "description": "May salary",
-  "date": "2026-05-01"
+  "date": "2026-05-01",
+  "recurring": true,
+  "recurrence": { "interval": 1, "unit": "month" },
+  "nextDue": "2026-06-01"
+}
+```
+
+**Example item — added by the recurring job:** `transactionId` is `{date}#recurring#{uuid of the source}`, so each repeat can be written only once.
+```json
+{
+  "userId": "3f1c9a2e-8b4d-4e6f-9a10-5c7d2b8e4f01",
+  "transactionId": "2026-06-01#recurring#7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "type": "income",
+  "amount": 3000.00,
+  "category": "salary",
+  "description": "May salary",
+  "date": "2026-06-01",
+  "recurring": false,
+  "generatedFrom": "2026-05-01T06:00:00.000000+00:00#7c9e6679-7425-40de-944b-e07fc1f90ae7"
 }
 ```
 

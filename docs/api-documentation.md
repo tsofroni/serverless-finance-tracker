@@ -30,6 +30,8 @@ Create a new expense.
 | `category` | string | yes | One of the expense categories |
 | `description` | string | no | Free-text note |
 | `date` | string | yes | ISO 8601 date (`YYYY-MM-DD`) |
+| `recurring` | boolean | no | Whether the entry repeats (default `false`) |
+| `recurrence` | object | no | `{ "interval": 2, "unit": "month" }`: how often it repeats. `unit` is `week`, `month` or `year`; `interval` is a whole number up to 52 / 24 / 10. Defaults to monthly when `recurring` is `true`. Ignored otherwise |
 
 **Response `201`**
 
@@ -44,7 +46,7 @@ Create a new expense.
 
 | Code | Reason |
 |---|---|
-| `400` | Missing required fields |
+| `400` | Missing required fields, invalid `recurrence`, or (when recurring) a `date` that is not `YYYY-MM-DD` |
 | `500` | Internal error |
 
 ---
@@ -110,6 +112,8 @@ Create a new income record.
 | `category` | string | yes | One of the income categories |
 | `description` | string | no | Free-text note |
 | `date` | string | yes | ISO 8601 date (`YYYY-MM-DD`) |
+| `recurring` | boolean | no | Whether the entry repeats (default `false`) |
+| `recurrence` | object | no | `{ "interval": 2, "unit": "month" }`: how often it repeats. `unit` is `week`, `month` or `year`; `interval` is a whole number up to 52 / 24 / 10. Defaults to monthly when `recurring` is `true`. Ignored otherwise |
 
 **Response `201`**
 

@@ -48,6 +48,7 @@ jobs:
       summary:         ${{ steps.filter.outputs.summary }}
       weekly_analyzer: ${{ steps.filter.outputs.weekly_analyzer }}
       alert_notifier:  ${{ steps.filter.outputs.alert_notifier }}
+      recurring_generator: ${{ steps.filter.outputs.recurring_generator }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -75,6 +76,9 @@ jobs:
             alert_notifier:
               - 'backend/alert-notifier/**'
               - 'backend/shared/**'
+            recurring_generator:
+              - 'backend/recurring-generator/**'
+              - 'backend/shared/**'
 
   # -----------------------------------------------------------------------
   # Step 2: package and deploy only the functions that changed.
@@ -92,7 +96,8 @@ jobs:
       needs.detect-changes.outputs.budget == 'true' ||
       needs.detect-changes.outputs.summary == 'true' ||
       needs.detect-changes.outputs.weekly_analyzer == 'true' ||
-      needs.detect-changes.outputs.alert_notifier == 'true'
+      needs.detect-changes.outputs.alert_notifier == 'true' ||
+      needs.detect-changes.outputs.recurring_generator == 'true'
 
     steps:
       - uses: actions/checkout@v4
@@ -115,6 +120,7 @@ jobs:
           CHANGED_SUMMARY:         ${{ needs.detect-changes.outputs.summary }}
           CHANGED_WEEKLY_ANALYZER: ${{ needs.detect-changes.outputs.weekly_analyzer }}
           CHANGED_ALERT_NOTIFIER:  ${{ needs.detect-changes.outputs.alert_notifier }}
+          CHANGED_RECURRING_GENERATOR: ${{ needs.detect-changes.outputs.recurring_generator }}
         run: |
           # Packages handler.py + shared/ into a ZIP, then deploys to Lambda.
           deploy_function() {
@@ -154,3 +160,4 @@ jobs:
           deploy_function "backend/summary"         "finance-tracker-summary"         "$CHANGED_SUMMARY"
           deploy_function "backend/weekly-analyzer" "finance-tracker-weekly-analyzer" "$CHANGED_WEEKLY_ANALYZER"
           deploy_function "backend/alert-notifier"  "finance-tracker-alert-notifier"  "$CHANGED_ALERT_NOTIFIER"
+          deploy_function "backend/recurring-generator" "finance-tracker-recurring-generator" "$CHANGED_RECURRING_GENERATOR"

@@ -95,7 +95,7 @@ Create a single IAM role named **`finance-tracker-lambda-role`** with the follow
 
 ## Step 3 — Lambda Functions
 
-Create **7 Lambda functions**. For each:
+Create **8 Lambda functions**. For each:
 - **Runtime:** Python 3.12
 - **Architecture:** x86_64
 - **Execution role:** `finance-tracker-lambda-role`
@@ -107,8 +107,10 @@ Each function's ZIP must contain:
 ```
 handler.py
 shared/
+  auth.py
   constants.py
   dynamodb_client.py
+  recurrence.py
   response_helper.py
 ```
 
@@ -125,6 +127,7 @@ Copy the relevant `handler.py` from `backend/<function-name>/` and include the e
 | `finance-tracker-summary` | `handler.handler` | `TRANSACTIONS_TABLE=finance-tracker-transactions` |
 | `finance-tracker-weekly-analyzer` | `handler.handler` | `TRANSACTIONS_TABLE=finance-tracker-transactions`, `BUDGETS_TABLE=finance-tracker-budgets`, `SNS_TOPIC_ARN=<arn>` |
 | `finance-tracker-alert-notifier` | `handler.handler` | `SES_SENDER_EMAIL=<verified-email>`, `SES_RECIPIENT_EMAIL=<your-email>` |
+| `finance-tracker-recurring-generator` | `handler.handler` | `TRANSACTIONS_TABLE=finance-tracker-transactions` |
 
 ---
 
@@ -197,6 +200,30 @@ For every resource, enable CORS:
 5. **Target:** AWS Lambda → `finance-tracker-weekly-analyzer`
 6. **Execution role:** Create a new role (EventBridge will auto-create one with Lambda invoke permissions).
 
+### Daily schedule for recurring entries
+
+The `finance-tracker-recurring-generator` function adds the repeats of recurring expenses and income on their due date (see [ARCHITECTURE.md](../ARCHITECTURE.md#recurring-entries)). It uses the same `finance-tracker-lambda-role` as the others; that role already allows `Scan`, `PutItem` and `UpdateItem` on the transactions table, so no IAM change is needed.
+
+1. **Create the function** as in Step 3: name `finance-tracker-recurring-generator`, Python 3.12, role `finance-tracker-lambda-role`, timeout 30 seconds, environment variable `TRANSACTIONS_TABLE=finance-tracker-transactions`. Build its ZIP from `backend/recurring-generator/handler.py` plus `backend/shared/`:
+   ```bash
+   mkdir -p /tmp/rg && cp backend/recurring-generator/handler.py /tmp/rg/ && cp -r backend/shared /tmp/rg/
+   (cd /tmp/rg && zip -qr ../recurring-generator.zip .)
+   ```
+   Upload `/tmp/recurring-generator.zip` under **Code → Upload from → .zip file**.
+2. **Test it once:** **Test → Create new test event** (the event body is ignored, `{}` is fine) **→ Test**. The result is `{"statusCode": 200, "body": "{\"added\": 0, \"failed\": 0}"}` unless something is due today. Any entry it adds shows up in the Expenses/Income tab with an **auto** label.
+3. Go to **EventBridge Scheduler → Create schedule**:
+   - **Name:** `finance-tracker-recurring-daily`
+   - **Schedule pattern:** Recurring schedule → Cron-based → `cron(0 5 * * ? *)` — every day at 05:00 UTC
+   - **Flexible time window:** Off
+   - **Target:** AWS Lambda → `finance-tracker-recurring-generator`, payload `{}`
+   - **Retry policy:** keep the defaults. A retry is safe: the job never adds the same repeat twice.
+   - **Execution role:** Create a new role for this schedule.
+4. **Check the next day:** **CloudWatch → Log groups → /aws/lambda/finance-tracker-recurring-generator** shows one run with a line like `{"added": 0, "failed": 0}`. If `failed` is above 0, the log line before it names the transaction that failed.
+
+**Cost:** one short invocation and one table Scan a day, within the Lambda, Scheduler and DynamoDB free tiers at personal scale.
+
+**Teardown:** delete the schedule `finance-tracker-recurring-daily`, its Scheduler execution role (`Amazon_EventBridge_Scheduler_LAMBDA_…`), the function, and its log group. Entries it already added stay in the table as normal transactions.
+
 ---
 
 ## Step 9 — S3 Bucket for Frontend
@@ -238,4 +265,5 @@ For every resource, enable CORS:
 | weekly-analyzer | `SNS_TOPIC_ARN` | `arn:aws:sns:eu-central-1:<account-id>:finance-tracker-budget-alerts` |
 | alert-notifier | `SES_SENDER_EMAIL` | Your verified sender address |
 | alert-notifier | `SES_RECIPIENT_EMAIL` | Your alert recipient address |
+| recurring-generator | `TRANSACTIONS_TABLE` | `finance-tracker-transactions` |
 | weekly-analyzer | `ALERT_USER_ID` | Your Cognito user's `sub` (added in [cognito-setup.md](cognito-setup.md) Step 10) |

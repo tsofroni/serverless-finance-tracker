@@ -201,6 +201,16 @@
   white-space: nowrap;
 }
 
+.autoBadge {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
 .amountCell {
   font-weight: 600;
   color: #c0392b;

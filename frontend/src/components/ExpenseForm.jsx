@@ -273,6 +273,11 @@ function ExpenseForm() {
                   </td>
                   <td>
                     {expense.description}
+                    {expense.generatedFrom && (
+                      <span className={styles.autoBadge} title="Added automatically from a recurring entry">
+                        auto
+                      </span>
+                    )}
                     {expense.recurring && (
                       <span className={styles.recurringBadge} title={`Repeats: ${formatRecurrence(expense.recurrence)}`}>
                         🔁 {formatRecurrence(expense.recurrence)}

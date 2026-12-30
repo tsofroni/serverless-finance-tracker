@@ -3,8 +3,10 @@ import {
   MAX_INTERVAL,
   RECURRENCE_PRESETS,
   RECURRENCE_UNITS,
+  formatDateISO,
   formatRecurrence,
   normalizeRecurrence,
+  occurrenceISO,
 } from "../constants/recurrence";
 import styles from "./RecurrenceModal.module.css";
 
@@ -12,23 +14,6 @@ const CUSTOM = "custom";
 
 function presetIndexOf({ interval, unit }) {
   return RECURRENCE_PRESETS.findIndex((p) => p.interval === interval && p.unit === unit);
-}
-
-// The date one period after `isoDate` (YYYY-MM-DD). Month/year steps clamp to
-// the last day of the target month, so 31 Jan + 1 month is 28/29 Feb.
-function nextOccurrence(isoDate, { interval, unit }) {
-  if (!isoDate || !interval) return null;
-  const [y, m, d] = isoDate.split("-").map(Number);
-  if (unit === "week") return new Date(Date.UTC(y, m - 1, d + 7 * interval));
-  const months = unit === "year" ? 12 * interval : interval;
-  const target = new Date(Date.UTC(y, m - 1 + months, 1));
-  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
-  target.setUTCDate(Math.min(d, lastDay));
-  return target;
-}
-
-function formatDate(date) {
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
 /**
@@ -73,7 +58,7 @@ function RecurrenceModal({ open, kind, accent, recurrence, startDate, onSave, on
     choice === CUSTOM
       ? customValid ? { interval: customInterval, unit: custom.unit } : null
       : { interval: RECURRENCE_PRESETS[choice].interval, unit: RECURRENCE_PRESETS[choice].unit };
-  const next = selected && nextOccurrence(startDate, selected);
+  const next = selected && startDate ? occurrenceISO(startDate, selected, 1) : null;
 
   function handleSave() {
     if (selected) onSave(selected);
@@ -171,7 +156,7 @@ function RecurrenceModal({ open, kind, accent, recurrence, startDate, onSave, on
           {selected ? (
             <>
               <strong>{formatRecurrence(selected)}</strong>
-              {next && <> · next on {formatDate(next)}</>}
+              {next && <> · next on {formatDateISO(next)}</>}
             </>
           ) : (
             "Choose a valid frequency"

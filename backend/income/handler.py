@@ -8,7 +8,7 @@ import boto3
 from boto3.dynamodb.conditions import Attr, Key
 
 from shared.auth import get_user_id
-from shared.recurrence import parse_recurrence
+from shared.recurrence import next_due, parse_recurrence
 from shared.response_helper import error, success
 
 
@@ -59,6 +59,12 @@ def _create(user_id, body):
         recurring, recurrence, rec_error = parse_recurrence(body)
         if rec_error:
             return error(rec_error)
+        due = None
+        if recurrence:
+            try:
+                due = next_due(date, recurrence)
+            except (TypeError, ValueError):
+                return error("date must be in YYYY-MM-DD format")
 
         timestamp = datetime.now(timezone.utc).isoformat()
         transaction_id = f"{timestamp}#{uuid.uuid4()}"
@@ -75,6 +81,7 @@ def _create(user_id, body):
         }
         if recurrence:
             item["recurrence"] = recurrence
+            item["nextDue"] = due
         _get_table().put_item(Item=item)
         return success({"message": "Income created", "transactionId": transaction_id}, 201)
     except Exception as exc:
@@ -97,6 +104,12 @@ def _update(user_id, body):
         recurring, recurrence, rec_error = parse_recurrence(body)
         if rec_error:
             return error(rec_error)
+        due = None
+        if recurrence:
+            try:
+                due = next_due(date, recurrence)
+            except (TypeError, ValueError):
+                return error("date must be in YYYY-MM-DD format")
 
         values = {
             ":amt": Decimal(str(amount)),
@@ -107,10 +120,11 @@ def _update(user_id, body):
         }
         update = "SET amount = :amt, category = :cat, description = :desc, #dt = :date, recurring = :rec"
         if recurrence:
-            update += ", recurrence = :recurrence"
+            update += ", recurrence = :recurrence, nextDue = :due"
             values[":recurrence"] = recurrence
+            values[":due"] = due
         else:
-            update += " REMOVE recurrence"
+            update += " REMOVE recurrence, nextDue"
 
         # 'date' is a DynamoDB reserved word — must be aliased
         _get_table().update_item(

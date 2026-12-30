@@ -273,6 +273,11 @@ function IncomeForm() {
                   </td>
                   <td>
                     {item.description}
+                    {item.generatedFrom && (
+                      <span className={styles.autoBadge} title="Added automatically from a recurring entry">
+                        auto
+                      </span>
+                    )}
                     {item.recurring && (
                       <span className={styles.recurringBadge} title={`Repeats: ${formatRecurrence(item.recurrence)}`}>
                         🔁 {formatRecurrence(item.recurrence)}
