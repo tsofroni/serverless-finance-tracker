@@ -8,6 +8,7 @@ import boto3
 from boto3.dynamodb.conditions import Attr, Key
 
 from shared.auth import get_user_id
+from shared.recurrence import parse_recurrence
 from shared.response_helper import error, success
 
 
@@ -55,21 +56,26 @@ def _create(user_id, body):
         if amount is None or not category or not date:
             return error("Missing required fields: amount, category, date")
 
+        recurring, recurrence, rec_error = parse_recurrence(body)
+        if rec_error:
+            return error(rec_error)
+
         timestamp = datetime.now(timezone.utc).isoformat()
         transaction_id = f"{timestamp}#{uuid.uuid4()}"
 
-        _get_table().put_item(
-            Item={
-                "userId": user_id,
-                "transactionId": transaction_id,
-                "type": "income",
-                "amount": Decimal(str(amount)),
-                "category": category,
-                "description": description,
-                "date": date,
-                "recurring": bool(body.get("recurring", False)),
-            }
-        )
+        item = {
+            "userId": user_id,
+            "transactionId": transaction_id,
+            "type": "income",
+            "amount": Decimal(str(amount)),
+            "category": category,
+            "description": description,
+            "date": date,
+            "recurring": recurring,
+        }
+        if recurrence:
+            item["recurrence"] = recurrence
+        _get_table().put_item(Item=item)
         return success({"message": "Income created", "transactionId": transaction_id}, 201)
     except Exception as exc:
         return error(str(exc), 500)
@@ -88,18 +94,30 @@ def _update(user_id, body):
         if amount is None or not category or not date:
             return error("Missing required fields: amount, category, date")
 
+        recurring, recurrence, rec_error = parse_recurrence(body)
+        if rec_error:
+            return error(rec_error)
+
+        values = {
+            ":amt": Decimal(str(amount)),
+            ":cat": category,
+            ":desc": description,
+            ":date": date,
+            ":rec": recurring,
+        }
+        update = "SET amount = :amt, category = :cat, description = :desc, #dt = :date, recurring = :rec"
+        if recurrence:
+            update += ", recurrence = :recurrence"
+            values[":recurrence"] = recurrence
+        else:
+            update += " REMOVE recurrence"
+
         # 'date' is a DynamoDB reserved word — must be aliased
         _get_table().update_item(
             Key={"userId": user_id, "transactionId": transaction_id},
-            UpdateExpression="SET amount = :amt, category = :cat, description = :desc, #dt = :date, recurring = :rec",
+            UpdateExpression=update,
             ExpressionAttributeNames={"#dt": "date"},
-            ExpressionAttributeValues={
-                ":amt": Decimal(str(amount)),
-                ":cat": category,
-                ":desc": description,
-                ":date": date,
-                ":rec": bool(body.get("recurring", False)),
-            },
+            ExpressionAttributeValues=values,
         )
         return success({"message": "Income updated"})
     except Exception as exc:
